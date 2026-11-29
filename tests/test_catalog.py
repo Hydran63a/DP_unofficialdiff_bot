@@ -55,3 +55,14 @@ def test_songs_missing_from_csv_count_as_no_play():
         ("RUGGED ASH", "HYPER"), ("RUGGED ASH", "ANOTHER"), ("KEEP ON MOVIN'", "HYPER")}
     # infinitas_titles を渡さなければ、CSV に無い曲は候補にならない
     assert find_candidates(catalog.charts, {}, everything, no_play) == []
+
+
+def test_title_sort_key():
+    """曲名の並び：英字 → 数字 → かな・漢字（読みの あいうえお順） → 記号。"""
+    from modules.readings import sort_key
+    overrides = {"蛇神": "おろち"}
+    titles = ["蛇神", "ΕΛΠΙΣ", "1116", "Abyss", "おーまい！らぶりー！すうぃーてぃ！だーりん！", "お菓子の王国", "ピアノ協奏曲", "開きたまえ！"]
+    ordered = sorted(titles, key=lambda t: sort_key(t, overrides))
+    # 長音「ー」は前の母音（おーまい → おおまい）、濁点・半濁点は無視（ぴあの → ひあの）して比べる
+    assert ordered == ["Abyss", "1116", "おーまい！らぶりー！すうぃーてぃ！だーりん！", "お菓子の王国", "蛇神",
+                       "ピアノ協奏曲", "開きたまえ！", "ΕΛΠΙΣ"]

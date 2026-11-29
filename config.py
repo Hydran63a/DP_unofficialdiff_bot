@@ -72,6 +72,7 @@ class Settings:
     past_table_cache_path: Path  # 過去作の表（削除曲の難易度）の保存先
     past_table_cache_days: float  # 過去作の表を取り直す間隔（日）
     aliases_path: Path
+    readings_path: Path  # 曲名の読み仮名の上書き表（並び替え用）
     log_dir: Path
     timezone: str  # 「今日」を決めるタイムゾーン（定期投稿の二重投稿防止に使う）
     enable_reply: bool  # メンションへの返信（CSV 取り込み）を実際に行うか
@@ -116,6 +117,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         past_table_cache_path=_path("PAST_TABLE_CACHE_PATH", "data/table_cache_past.json"),
         past_table_cache_days=float(_get("PAST_TABLE_CACHE_DAYS", "30")),
         aliases_path=_path("TITLE_ALIASES_PATH", "data/title_aliases.json"),
+        readings_path=_path("TITLE_READINGS_PATH", "data/title_readings.json"),
         log_dir=BASE_DIR / "logs",
         timezone=_get("TIMEZONE", "Asia/Tokyo"),
         enable_reply=_get_bool("ENABLE_REPLY", False),

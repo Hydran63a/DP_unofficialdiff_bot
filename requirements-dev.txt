@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest>=8.0
+# 曲名の読み仮名を作る（PC で export-site を実行するときだけ使う）
+pykakasi>=2.3

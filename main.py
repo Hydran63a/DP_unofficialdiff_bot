@@ -8,7 +8,8 @@
     python main.py recommend                   # おすすめを表示（ENABLE_POSTING=true なら投稿）
     python main.py recommend --range 12.0-12.2 # 難易度帯を指定
     python main.py recommend --dry-run         # 投稿せず表示だけ
-    python main.py export-site                 # 連携サイト用の site/data/table.js を書き出す
+    python main.py export-site                 # 連携サイト用の site/data/table.js を書き出す（PC で実行）
+    python main.py check-readings              # 曲名の読み仮名（並び替え用）を確かめる
     python main.py post [--dry-run]            # 定期投稿（1日1回まで。VPS のタイマーから 19:00 に呼ぶ）
     python main.py reply [--dry-run]           # メンションの CSV を取り込んで返信（タイマーから1分ごとに呼ぶ）
 """
@@ -294,6 +295,21 @@ def cmd_reply(settings: Settings, dry_run: bool) -> int:
     return 0
 
 
+def cmd_check_readings(settings: Settings) -> int:
+    """曲名の読み仮名が正しそうか、BEMANIWiki の全曲リストの並びと比べて確かめる。"""
+    from modules.infinitas_list import load_song_list
+    from modules.readings import find_order_mismatches, load_readings
+
+    songs = load_song_list(settings.infinitas_list_path, max_age_hours=settings.infinitas_list_days * 24)
+    mismatches = find_order_mismatches([s.title for s in songs], load_readings(settings.readings_path))
+    print(f"全曲リストの並びと食い違う所：{len(mismatches)}か所")
+    for before, after in mismatches:
+        print(f"  {before}  →  {after}")
+    print("読み仮名が間違っている曲は data/title_readings.json に追加してください")
+    print("（IIDX の並べ方の癖で、読みが正しくても食い違うことがあります）")
+    return 0
+
+
 def cmd_export_site(settings: Settings, out: Path) -> int:
     """連携サイト用の難易度表データ（JSON）を書き出す。
 
@@ -304,14 +320,22 @@ def cmd_export_site(settings: Settings, out: Path) -> int:
     catalog = load_catalog(settings)
     # INFINITAS にある譜面を {(曲名, 譜面): 譜面} で引けるようにする（☆は INFINITAS の値）
     in_infinitas = {(c.title_key, c.difficulty): c for c in catalog.charts}
+    # 曲名の並び替え用のキー（読み仮名入り）。サイトでは表示せず、並べるときだけ使う
+    from modules.readings import load_readings, sort_key
+    readings = load_readings(settings.readings_path)
+    # 全曲を読みの順に並べ、その順番（0, 1, 2, …）を y として持たせる。
+    # 読み仮名そのものを入れるよりファイルが小さく、サイトでは数の小さい順に並べるだけでよい
+    title_order = {title: number for number, title in
+                   enumerate(sorted({c.title for c in charts}, key=lambda t: sort_key(t, readings)))}
 
     def entry(c: Chart) -> dict:
         # ファイルを小さくするため、キーは1文字にしている
         #   t=曲名 d=譜面(H/A/L) o=公式☆ u=非公式難易度 v=バージョン i=譜面ID
         #   n=1 なら INFINITAS にある譜面、k=入手方法（default / bit / pack / other）
+        #   y=曲名の順番（英字 → 数字 → かな・漢字の読みの順に並べたときの番号）
         inf = in_infinitas.get((c.title_key, c.difficulty))
         item = {"t": c.title, "d": c.difficulty[0], "o": inf.official_level if inf else c.official_level,
-                "u": c.unofficial_level, "v": c.version, "i": c.chart_id}
+                "u": c.unofficial_level, "v": c.version, "i": c.chart_id, "y": title_order[c.title]}
         if inf:
             item["n"] = 1
             item["k"] = catalog.unlock.get(c.title_key, "other")
@@ -355,6 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("recommend", help="おすすめを出す")
     p.add_argument("--range", help="非公式難易度の範囲（例 11.6 / 12.0-12.2 / 12）")
     p.add_argument("--dry-run", action="store_true", help="投稿せず表示だけ")
+    sub.add_parser("check-readings", help="曲名の読み仮名を BEMANIWiki の並びと比べて確かめる")
     p = sub.add_parser("export-site", help="連携サイト用の難易度表データを書き出す")
     p.add_argument("--out", type=Path, default=Path(__file__).resolve().parent / "site" / "data" / "table.js")
     p = sub.add_parser("post", help="定期投稿（1日1回まで）")
@@ -380,6 +405,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_post(settings, args.dry_run)
     if args.command == "reply":
         return cmd_reply(settings, args.dry_run)
+    if args.command == "check-readings":
+        return cmd_check_readings(settings)
     if args.command == "export-site":
         return cmd_export_site(settings, args.out)
     return cmd_recommend(settings, args.range, args.dry_run)
