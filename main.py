@@ -52,7 +52,17 @@ def table_charts(settings: Settings, *, force: bool = False) -> list[Chart]:
     return load_charts(settings.table_cache_path, past_cache_path=settings.past_table_cache_path,
                        max_age_hours=settings.table_cache_hours,
                        past_max_age_hours=settings.past_table_cache_days * 24,
-                       force=force, timeout=settings.http_timeout)
+                       force=force, timeout=settings.http_timeout, progress=show_progress)
+
+
+def show_progress(message: str) -> None:
+    """時間のかかる処理の進み具合を画面とログに出す。
+
+    画面（標準出力）は投稿文などの結果に使うので、進み具合は標準エラー出力（stderr）に出す。
+    flush=True で、すぐに表示する（ためこまない）。
+    """
+    print(message, file=sys.stderr, flush=True)
+    logger.info(message.strip())
 
 
 # ---------------------------------------------------------------------------

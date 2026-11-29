@@ -177,10 +177,11 @@ def parse_past_table(page: str) -> list[Chart]:
     return charts
 
 
-def fetch_past_charts(*, timeout: float = 20.0, sleep=time.sleep) -> list[Chart]:
+def fetch_past_charts(*, timeout: float = 20.0, sleep=time.sleep, progress=None) -> list[Chart]:
     """過去作の表を新しいバージョンから順にすべて取得する（数十回の通信。月1回程度で十分）。
 
     同じ曲・同じ譜面が複数のバージョンにあるときは、いちばん新しいものを使う。
+    progress を渡すと、1ページ取るごとに progress("メッセージ") を呼ぶ（画面に進み具合を出すため）。
     """
     seen: dict[tuple[str, str], Chart] = {}
     with _client(timeout) as client:
@@ -188,7 +189,13 @@ def fetch_past_charts(*, timeout: float = 20.0, sleep=time.sleep) -> list[Chart]
         form.raise_for_status()
         # 「環境」の選択肢から AC のバージョン（a〜）を取り出す。selected（今のバージョン）は全曲表で取れているので除く
         envs = [m["env"] for m in _ENV_OPTION.finditer(form.text) if not m["selected"]]
-        for env in sorted(envs, reverse=True):  # a330 → a320 → ... の新しい順
+        envs = sorted(envs, reverse=True)  # a330 → a320 → ... の新しい順
+        if progress:
+            progress(f"過去作の難易度表を取得します（{len(envs)}ページ・約{len(envs) * REQUEST_INTERVAL_SECONDS // 60 + 1}分）")
+        # enumerate(…, start=1)：1, 2, 3 … と番号を付けながら順に取り出す
+        for number, env in enumerate(envs, start=1):
+            if progress:
+                progress(f"  {number}/{len(envs)} を取得中（{env}）")
             sleep(REQUEST_INTERVAL_SECONDS)
             form_data = {"env": env, "cat": "0", "mode": "p1", "offi": "0", "submit": "表示"}  # 「表示」ボタンを押した形
             # 待っている間にサーバーが接続を切ることがあるので、毎回新しい接続にする（Connection: close）
@@ -246,7 +253,8 @@ def _cached(path: Path, max_age_hours: float, force: bool, fetch) -> list[Chart]
 
 
 def load_charts(cache_path: Path, *, past_cache_path: Path | None = None, max_age_hours: float = 24,
-                past_max_age_hours: float = 24 * 30, force: bool = False, timeout: float = 20.0) -> list[Chart]:
+                past_max_age_hours: float = 24 * 30, force: bool = False, timeout: float = 20.0,
+                progress=None) -> list[Chart]:
     """難易度表を読み込む（全曲表 ＋ 過去作の表で補った削除曲）。
 
     cache_path          : 全曲表の保存先（例 data/table_cache.json）。max_age_hours ごとに取り直す
@@ -257,7 +265,7 @@ def load_charts(cache_path: Path, *, past_cache_path: Path | None = None, max_ag
     if past_cache_path is None:
         return current
     # lambda は「その場で作る小さな関数」。_cached の中で必要になったときだけ呼ばれる
-    past = _cached(past_cache_path, past_max_age_hours, force, lambda: fetch_past_charts(timeout=timeout))
+    past = _cached(past_cache_path, past_max_age_hours, force, lambda: fetch_past_charts(timeout=timeout, progress=progress))
     return merge_past_charts(current, past)
 
 
