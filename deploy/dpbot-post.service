@@ -1,0 +1,30 @@
+# DP おすすめ Bot：おすすめ譜面を1回投稿して終わるサービス
+# dpbot-post.timer から毎日 19:00（日本時間）に起動される。
+# 設置場所：/etc/systemd/system/dpbot-post.service
+
+[Unit]
+Description=IIDX DP recommend bot - daily post to Misskey
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=dpbot
+Group=dpbot
+WorkingDirectory=/opt/dpbot
+ExecStart=/opt/dpbot/.venv/bin/python main.py post
+# 月に1回、過去作の難易度表を取り直す日は数分かかる（サイトに負担をかけないよう3秒ずつ待つため）
+TimeoutStartSec=20min
+
+# --- 安全のための制限 ---
+# 権限の昇格を禁止し、書き込めるのはログ・データベース・難易度表のキャッシュのフォルダだけにする
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/opt/dpbot/logs /opt/dpbot/database /opt/dpbot/data

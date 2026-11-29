@@ -1,0 +1,14 @@
+{
+  "_説明": "CSV と難易度表で曲名の書き方が違うときに使う読み替え表です。\"CSVの曲名\": \"難易度表の曲名\" の形で追加してください。追加したら import-csv と export-site をやり直します。",
+  "Amor De Verao": "Amor De Verão",
+  "CODE:0": "CODE:Ø",
+  "Geirskogul": "Geirskögul",
+  "JOURNEY TO FANTASICA (IIDX LIMITED )": "JOURNEY TO \"FANTASICA\" (IIDX LIMITED)",
+  "POLꞰAMAИIA": "POLꓘAMAИIA",
+  "satellite020712 from CODED ARMS": "satellite020712 from \"CODED ARMS\"",
+  "ギョギョっと人魚 爆婚ブライダル": "ギョギョっと人魚♨爆婚ブライダル",
+  "水上の提督(Short mix from 幻想水滸伝V)": "水上の提督(Short mix from \"幻想水滸伝V\")",
+  "City Never Sleeps (IIDX Edition)": "City Never Sleeps (IIDX EDITION)",
+  "Time To Empress": "Time to Empress",
+  "To the Future": "To The Future"
+}

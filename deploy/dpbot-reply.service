@@ -1,0 +1,28 @@
+# DP おすすめ Bot：メンションで送られた CSV を取り込んで返信して終わるサービス
+# dpbot-reply.timer から1分ごとに起動される。
+# 設置場所：/etc/systemd/system/dpbot-reply.service
+
+[Unit]
+Description=IIDX DP recommend bot - import CSV sent by mention
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=dpbot
+Group=dpbot
+WorkingDirectory=/opt/dpbot
+ExecStart=/opt/dpbot/.venv/bin/python main.py reply
+TimeoutStartSec=20min
+
+# --- 安全のための制限（投稿サービスと同じ） ---
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/opt/dpbot/logs /opt/dpbot/database /opt/dpbot/data

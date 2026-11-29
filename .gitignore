@@ -1,0 +1,39 @@
+# 秘密情報（絶対に公開しない）
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# 外部からダウンロードした大きな元データ（取得手順は README を参照）
+data/external/
+
+# 実行時に生成されるファイル
+logs/*
+!logs/.gitkeep
+*.sqlite3
+*.db
+
+# エディタ・OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# 取り込んだプレーデータ（個人のデータなので公開しない）
+data/csv/*
+!data/csv/.gitkeep
+# 難易度表のキャッシュ
+data/table_cache.*
+data/table_cache_past.*
+
+# 連携サイト（ロリポップに置く）はこのリポジトリに含めない（Bot だけを管理する）
+site/
+tools/
+# Claude Code の設定
+.claude/

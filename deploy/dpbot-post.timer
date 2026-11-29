@@ -1,0 +1,16 @@
+# DP おすすめ Bot：毎日 19:00（日本時間）に投稿サービスを起動するタイマー
+# 設置場所：/etc/systemd/system/dpbot-post.timer
+
+[Unit]
+Description=IIDX DP recommend bot - post at 19:00 (Asia/Tokyo)
+
+[Timer]
+OnCalendar=*-*-* 19:00:00 Asia/Tokyo
+# サーバーが止まっていて時刻を過ぎた分は、起動したときに1回だけ実行する
+# （同じ日に2回は投稿しない仕組みがプログラム側にある）
+Persistent=true
+AccuracySec=1min
+Unit=dpbot-post.service
+
+[Install]
+WantedBy=timers.target

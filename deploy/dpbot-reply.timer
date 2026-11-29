@@ -1,0 +1,15 @@
+# DP おすすめ Bot：1分ごとに返信サービスを起動するタイマー
+# 設置場所：/etc/systemd/system/dpbot-reply.timer
+# 前の実行がまだ終わっていなければ、systemd は同じサービスを重ねて起動しない。
+
+[Unit]
+Description=IIDX DP recommend bot - check mentions every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=10s
+Persistent=false
+Unit=dpbot-reply.service
+
+[Install]
+WantedBy=timers.target

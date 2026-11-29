@@ -1,0 +1,129 @@
+"""メンションでの CSV 取り込み（modules/reply_bot.py）のテスト。
+
+本物の Misskey にはつながず、「にせのクライアント」（FakeClient）を使って動きを確かめます。
+"""
+
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from modules.difficulty_table import parse_table  # noqa: E402
+from modules.recommend import parse_clear_types, parse_level_range  # noqa: E402
+from modules.reply_bot import ImportContext, run_replies  # noqa: E402
+from modules.store import Store  # noqa: E402
+from tests.test_core import CSV_TEXT, TABLE_HTML  # noqa: E402
+
+NOW = datetime(2026, 11, 29, 19, 0, tzinfo=timezone.utc)
+ME = "bot-id"
+
+
+def mention(note_id, username, *, files=(), host=None, minutes_ago=1, visibility="specified"):
+    """Misskey のメンションのノートの形をまねたもの。"""
+    return {
+        "id": note_id,
+        "userId": f"id-{username}",
+        "user": {"username": username, "host": host, "isBot": False},
+        "createdAt": (NOW - timedelta(minutes=minutes_ago)).isoformat().replace("+00:00", "Z"),
+        "visibility": visibility,
+        "text": "@dpbot",
+        "files": list(files),
+    }
+
+
+CSV_FILE = {"name": "XXXX_dp_score.csv", "url": "https://example.invalid/csv", "size": 1000}
+
+
+class FakeClient:
+    """MisskeyClient の代わり。投稿した内容を posted に記録するだけ。"""
+
+    def __init__(self, mentions):
+        self.mentions = mentions
+        self.posted = []
+
+    def get_me(self):
+        return {"id": ME}
+
+    def get_mentions(self, *, since_id=None, since_date_ms=None, limit=100):
+        return self.mentions
+
+    def create_note(self, text, **kwargs):
+        self.posted.append((text, kwargs))
+        return {"id": "new"}
+
+
+def make_ctx():
+    return ImportContext(
+        aliases_path=Path("no-such-file.json"),
+        max_csv_bytes=2_000_000,
+        timeout=5,
+        load_charts=lambda: parse_table(TABLE_HTML),
+        level_range=parse_level_range("5.9-12.7"),
+        target_clears=parse_clear_types("NO PLAY,FAILED"),
+        target_difficulties=frozenset({"HYPER", "ANOTHER", "LEGGENDARIA"}),
+        download=lambda url, max_bytes, timeout: CSV_TEXT.encode("utf-8"),  # ダウンロードの代わり
+    )
+
+
+def test_first_run_only_initializes(tmp_path):
+    with Store(tmp_path / "t.sqlite3") as store:
+        client = FakeClient([mention("n1", "owner", files=[CSV_FILE])])
+        result = run_replies(client, store, make_ctx(), "owner", NOW, dry_run=False)
+        assert result.initialized and client.posted == []  # 過去のメンションは処理しない
+
+
+def test_owner_csv_is_imported_and_replied(tmp_path):
+    with Store(tmp_path / "t.sqlite3") as store:
+        store.set_state("reply_initialized_at_ms", "0")  # 初期化済みにしておく
+        client = FakeClient([
+            mention("n1", "owner", files=[CSV_FILE]),
+            mention("n2", "stranger", files=[CSV_FILE]),  # 持ち主以外 → 反応しない
+            mention("n3", "owner", host="other.example"),  # ほかのサーバー → 反応しない
+        ])
+        result = run_replies(client, store, make_ctx(), "owner", NOW, dry_run=False)
+
+        assert result.imported == 1
+        assert len(client.posted) == 1
+        text, kwargs = client.posted[0]
+        assert "CSVを取り込みました（1曲）" in text
+        assert kwargs["reply_id"] == "n1" and kwargs["visibility"] == "specified" and kwargs["local_only"]
+        assert store.load_clears()  # 取り込まれている
+        assert store.get_state("last_mention_id") == "n3"  # 読んだ位置が進んでいる
+
+        # もう一度動かしても、同じメンションは処理しない
+        run_replies(client, store, make_ctx(), "owner", NOW, dry_run=False)
+        assert len(client.posted) == 1
+
+
+def test_lamp_changes_are_reported(tmp_path):
+    with Store(tmp_path / "t.sqlite3") as store:
+        store.set_state("reply_initialized_at_ms", "0")
+        # 1回目：ANOTHER が FAILED の CSV
+        run_replies(FakeClient([mention("n1", "owner", files=[CSV_FILE])]), store, make_ctx(), "owner", NOW,
+                    dry_run=False)
+        # 2回目：ANOTHER が EASY CLEAR になった CSV
+        ctx = make_ctx()
+        improved = CSV_TEXT.replace("40,FAILED", "12,EASY CLEAR").encode("utf-8")
+        ctx = ImportContext(**{**ctx.__dict__, "download": lambda url, max_bytes, timeout: improved})
+        client = FakeClient([mention("n2", "owner", files=[CSV_FILE])])
+        run_replies(client, store, ctx, "owner", NOW, dry_run=False)
+        text = client.posted[0][0]
+        assert "ランプが上がった譜面：1" in text
+        assert "RUGGED ASH [A] FAILED → EASY" in text
+
+
+def test_mention_without_csv_gets_help(tmp_path):
+    with Store(tmp_path / "t.sqlite3") as store:
+        store.set_state("reply_initialized_at_ms", "0")
+        client = FakeClient([mention("n1", "owner")])
+        run_replies(client, store, make_ctx(), "owner", NOW, dry_run=False)
+        assert "CSV を添付してメンション" in client.posted[0][0]
+
+
+def test_old_mention_is_ignored(tmp_path):
+    with Store(tmp_path / "t.sqlite3") as store:
+        store.set_state("reply_initialized_at_ms", "0")
+        client = FakeClient([mention("n1", "owner", files=[CSV_FILE], minutes_ago=120)])
+        run_replies(client, store, make_ctx(), "owner", NOW, dry_run=False)
+        assert client.posted == []
