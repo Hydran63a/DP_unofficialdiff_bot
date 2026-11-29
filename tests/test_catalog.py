@@ -60,7 +60,7 @@ def test_songs_missing_from_csv_count_as_no_play():
 def test_title_sort_key():
     """曲名の並び：英字 → 数字 → かな・漢字（読みの あいうえお順） → 記号。"""
     from modules.readings import sort_key
-    overrides = {"蛇神": "おろち"}
+    overrides = {"蛇神": "かがち"}
     titles = ["蛇神", "ΕΛΠΙΣ", "1116", "Abyss", "おーまい！らぶりー！すうぃーてぃ！だーりん！", "お菓子の王国", "ピアノ協奏曲", "開きたまえ！"]
     ordered = sorted(titles, key=lambda t: sort_key(t, overrides))
     # 長音「ー」は前の母音（おーまい → おおまい）、濁点・半濁点は無視（ぴあの → ひあの）して比べる
