@@ -144,7 +144,8 @@ def fetch_table_html(*, timeout: float = 20.0) -> str:
 PAST_TABLE_URL = "https://zasa.sakura.ne.jp/dp/rank.php"
 REQUEST_INTERVAL_SECONDS = 3  # サイトに負担をかけないよう、1回ごとに待つ秒数
 
-_ENV_OPTION = re.compile(r'<option value="(?P<env>a\d+)"(?P<selected> selected)?>')
+# 「環境」の選択肢。a〜 は AC（a330 = Sparkle Shower など）、c〜 は CS（c160 = CS EMPRESS など）
+_ENV_OPTION = re.compile(r'<option value="(?P<env>[ac]\d+)"(?P<selected> selected)?>')
 _PAST_ROW = re.compile(r'<td class="rank">(?P<level>[\d.]+)</td>(?P<body>.*?)</tr>', re.S)
 _PAST_ENTRY = re.compile(
     r'href="music\.php\?id=(?P<id>[0-9-]+)"><span class="(?P<cls>[HAL])">(?P<title>.*?) \[[HAL]\]</span>'
@@ -187,9 +188,13 @@ def fetch_past_charts(*, timeout: float = 20.0, sleep=time.sleep, progress=None)
     with _client(timeout) as client:
         form = client.get(PAST_TABLE_URL)
         form.raise_for_status()
-        # 「環境」の選択肢から AC のバージョン（a〜）を取り出す。selected（今のバージョン）は全曲表で取れているので除く
+        # 「環境」の選択肢から、AC（a〜）と CS（c〜）のバージョンを取り出す。
+        # selected（今の AC のバージョン）は全曲表で取れているので除く
         envs = [m["env"] for m in _ENV_OPTION.finditer(form.text) if not m["selected"]]
-        envs = sorted(envs, reverse=True)  # a330 → a320 → ... の新しい順
+        # AC を新しい順（a330 → a320 → …）、そのあとに CS を新しい順（c160 → c150 → …）。
+        # 同じ譜面があれば先に取った方を使うので、AC の値が優先される
+        envs = sorted([e for e in envs if e.startswith("a")], reverse=True) + \
+            sorted([e for e in envs if e.startswith("c")], reverse=True)
         if progress:
             progress(f"過去作の難易度表を取得します（{len(envs)}ページ・約{len(envs) * REQUEST_INTERVAL_SECONDS // 60 + 1}分）")
         # enumerate(…, start=1)：1, 2, 3 … と番号を付けながら順に取り出す
@@ -215,15 +220,23 @@ def fetch_past_charts(*, timeout: float = 20.0, sleep=time.sleep, progress=None)
 
 
 def merge_past_charts(current: list[Chart], past: list[Chart]) -> list[Chart]:
-    """今の全曲表に、AC から削除された曲（今の表に無い曲）の譜面を足す。"""
-    current_titles = {c.title_key for c in current}
+    """今の全曲表に、今の表に無い譜面を過去作・CS の表から足す。
+
+    曲ごとではなく「曲＋譜面の種類」ごとに見る。
+    たとえば jelly kiss は HYPER は AC の表にあるが、ANOTHER は CS EMPRESS の表にしか無いので、
+    ANOTHER だけを足す。今の表にある譜面は、今の表の値をそのまま使う。
+    """
+    have = {(c.title_key, c.difficulty) for c in current}
     # 譜面IDの先頭2桁はバージョン番号（"10003-7-0" → 10th style）。今の表から対応を作る
     version_by_prefix = {c.chart_id[:2]: c.version for c in current}
+    # 今の表にある曲は、そのバージョン名を使う（CS の表の譜面IDは、AC の番号と合わないことがあるため）
+    version_by_title = {c.title_key: c.version for c in current}
     added = [
         Chart(title=c.title, difficulty=c.difficulty, official_level=0, unofficial_level=c.unofficial_level,
-              version=version_by_prefix.get(c.chart_id[:2], ""), chart_id=c.chart_id)
+              version=version_by_title.get(c.title_key) or version_by_prefix.get(c.chart_id[:2], ""),
+              chart_id=c.chart_id)
         for c in past
-        if c.title_key not in current_titles
+        if (c.title_key, c.difficulty) not in have
     ]
     return current + added
 

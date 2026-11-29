@@ -132,3 +132,18 @@ def test_pick_avoids_recent():
     for seed in range(20):
         picks = pick(candidates, 3, avoid=recent, rng=random.Random(seed))
         assert candidates[0] not in picks  # 候補が足りていれば最近のものは選ばれない
+
+
+def test_merge_fills_missing_chart_of_existing_song():
+    """今の表に曲はあるが譜面が足りないとき（jelly kiss の ANOTHER など）は、その譜面だけ足す。"""
+    from modules.difficulty_table import Chart, merge_past_charts
+    current = parse_table(TABLE_HTML)  # KEEP ON MOVIN' は HYPER だけ
+    past = [
+        Chart("KEEP ON MOVIN'", "ANOTHER", 0, 9.0, "", "c0001-7-0"),  # 足りない譜面 → 足す
+        Chart("KEEP ON MOVIN'", "HYPER", 0, 7.0, "", "c0001-5-0"),  # 今の表にある → 足さない（今の値を使う）
+    ]
+    merged = merge_past_charts(current, past)
+    keep = {c.difficulty: c for c in merged if c.title == "KEEP ON MOVIN'"}
+    assert keep["HYPER"].unofficial_level == 5.9  # 今の表の値のまま
+    assert keep["ANOTHER"].unofficial_level == 9.0
+    assert keep["ANOTHER"].version == "substream"  # 今の表にある曲のバージョン名を使う
