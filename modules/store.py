@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS clears (
     last_played TEXT,                -- 最終プレー日時
     updated_at  INTEGER NOT NULL,    -- この行を取り込んだ日時（UNIX 時刻）
     score_updated TEXT,              -- 最終スコア更新時刻
+    version     TEXT,                -- CSV の「バージョン」列
     PRIMARY KEY (user_key, title_key, difficulty)   -- この3つの組み合わせで1行
 );
 CREATE TABLE IF NOT EXISTS imports (
@@ -90,6 +91,8 @@ class Store:
         columns = {row[1] for row in self.conn.execute("PRAGMA table_info(clears)")}
         if "score_updated" not in columns:
             self.conn.execute("ALTER TABLE clears ADD COLUMN score_updated TEXT")
+        if "version" not in columns:
+            self.conn.execute("ALTER TABLE clears ADD COLUMN version TEXT")
 
     # __enter__ / __exit__ があると with 文で使える（抜けるときに自動で close）
     def __enter__(self) -> "Store":
@@ -117,11 +120,11 @@ class Store:
             self.conn.executemany(
                 # 列の名前を書いておくと、列の並び順が変わっても正しい列に入る
                 "INSERT OR REPLACE INTO clears (user_key, title_key, title, difficulty, clear_type, score,"
-                " miss_count, play_count, last_played, updated_at, score_updated)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " miss_count, play_count, last_played, updated_at, score_updated, version)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (user_key, r.title_key, r.title, r.difficulty, r.clear_type, r.score,
-                     r.miss_count, r.play_count, r.last_played, now, r.score_updated)
+                     r.miss_count, r.play_count, r.last_played, now, r.score_updated, r.version)
                     for r in records
                 ],
             )

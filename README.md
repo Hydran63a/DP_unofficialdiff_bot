@@ -41,7 +41,7 @@ python main.py reply --dry-run    # メンションの処理を試す（1分ご�
 
 ## 仕様メモ
 
-- **INFINITAS で選曲できる曲** ＝ 公式 CSV に載っている曲。INFINITAS 限定曲（バージョン「INFINITAS」）は難易度表の対象外なので取り込みません
+- **INFINITAS で選曲できる曲** ＝ 公式 CSV に載っている曲。INFINITAS 限定曲は難易度表に無いので、表示やおすすめには出ません（CSV のバージョンが「INFINITAS」でも、1116 のようにあとで AC に入って難易度表にある曲は対象になります）
 - **譜面の有無・☆** は難易度表から判断します（CSV には難易度の列が無く、譜面が無い所も `NO PLAY` になるため）
 - **未プレイ・未クリア** の初期設定は CLEAR 未満（NO PLAY / FAILED / ASSIST / EASY）。`TARGET_CLEARS` で変更できます
 - 全曲表（run.php）は現行 AC（ZINRAI）収録曲だけなので、AC から削除された曲は**過去作の難易度表**（rank.php）から補います。過去作の表は30日に1回、3秒ずつ間を空けて取得します（`PAST_TABLE_CACHE_DAYS`）

@@ -13,7 +13,10 @@ from pathlib import Path
 from modules.infinitas_csv import CLEAR_TYPES, PlayRecord, decode_csv_bytes, parse_csv
 from modules.titles import normalize_title
 
-# CSV の「バージョン」列がこの値の曲は INFINITAS 限定曲（非公式難易度表の対象外）
+# CSV の「バージョン」列が INFINITAS の曲。
+# INFINITAS 限定曲のほか、INFINITAS に先に入ってあとで AC に入った曲（1116 など）も含まれる。
+# そのため、この値で取り込みから外すことはしない（難易度表にあるかどうかで決まる）。
+# 「難易度表に見つからない曲」の一覧から外すためだけに使う（限定曲は見つからなくて当然なので）
 INFINITAS_ONLY_VERSION = "INFINITAS"
 
 
@@ -34,12 +37,13 @@ def apply_aliases(records: list[PlayRecord], aliases: dict[str, str]) -> list[Pl
 
 
 def records_from_csv(raw: bytes, aliases_path: Path) -> list[PlayRecord]:
-    """CSV のバイト列 → 取り込む記録の一覧（INFINITAS 限定曲を除き、曲名を読み替え済み）。
+    """CSV のバイト列 → 取り込む記録の一覧（曲名を読み替え済み）。
+
+    INFINITAS 限定曲も取り込む。難易度表に無いので、表示やおすすめには自然に出てこない。
 
     CSV の形が違うときは CsvFormatError が起きる（呼んだ側で受け止める）。
     """
     records = parse_csv(decode_csv_bytes(raw))
-    records = [r for r in records if r.version != INFINITAS_ONLY_VERSION]
     return apply_aliases(records, load_aliases(aliases_path))
 
 

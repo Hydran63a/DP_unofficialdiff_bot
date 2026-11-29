@@ -125,8 +125,11 @@ def cmd_unmatched(settings: Settings) -> int:
     charts, clears = _load_all(settings)
     table_titles = {c.title_key for c in charts}
     with Store(settings.db_path) as store:
-        rows = store.conn.execute("SELECT DISTINCT title_key, title FROM clears WHERE user_key='owner' ORDER BY title")
-        missing = [title for key, title in rows if key not in table_titles]
+        rows = store.conn.execute(
+            "SELECT DISTINCT title_key, title, version FROM clears WHERE user_key='owner' ORDER BY title")
+        # INFINITAS 限定曲は難易度表に無くて当然なので、一覧には出さない
+        missing = [title for key, title, version in rows
+                   if key not in table_titles and version != INFINITAS_ONLY_VERSION]
     print(f"難易度表に見つからない曲：{len(missing)}曲（おすすめの対象外になります）")
     for title in missing:
         print(f"  {title}")
@@ -297,6 +300,7 @@ def cmd_export_site(settings: Settings, out: Path) -> int:
         ],
         # 曲名の読み替え表（{比較用のCSV曲名: 難易度表の曲名}）。サイト側の突き合わせでも使う
         "aliases": load_aliases(settings.aliases_path),
+        # このバージョンの曲は「難易度表に見つからない曲」の一覧に出さない（INFINITAS 限定曲のため）
         "exclude_versions": [INFINITAS_ONLY_VERSION],
     }
     out.parent.mkdir(parents=True, exist_ok=True)

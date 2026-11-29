@@ -147,3 +147,14 @@ def test_merge_fills_missing_chart_of_existing_song():
     assert keep["HYPER"].unofficial_level == 5.9  # 今の表の値のまま
     assert keep["ANOTHER"].unofficial_level == 9.0
     assert keep["ANOTHER"].version == "substream"  # 今の表にある曲のバージョン名を使う
+
+
+def test_infinitas_version_song_in_table_is_imported(tmp_path):
+    """CSV のバージョンが INFINITAS でも、難易度表にある曲（1116 など）は取り込んで候補にする。"""
+    from modules.importer import records_from_csv
+    csv_text = CSV_TEXT.replace("1st&substream,RUGGED ASH", "INFINITAS,RUGGED ASH")
+    records = records_from_csv(csv_text.encode("utf-8"), tmp_path / "no-aliases.json")
+    assert {r.title for r in records} == {"RUGGED ASH"}
+    clears = {(r.title_key, r.difficulty): r.clear_type for r in records}
+    found = find_candidates(parse_table(TABLE_HTML), clears, parse_level_range("5.9-12.7"), parse_clear_types("<CLEAR"))
+    assert found  # 候補に出る
