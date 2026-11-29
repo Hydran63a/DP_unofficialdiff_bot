@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from modules.difficulty_table import parse_table  # noqa: E402
-from modules.recommend import parse_clear_types, parse_level_range  # noqa: E402
+from modules.recommend import find_candidates, parse_clear_types, parse_level_range  # noqa: E402
 from modules.reply_bot import ImportContext, run_replies  # noqa: E402
 from modules.store import Store  # noqa: E402
 from tests.test_core import CSV_TEXT, TABLE_HTML  # noqa: E402
@@ -58,10 +58,10 @@ def make_ctx():
         aliases_path=Path("no-such-file.json"),
         max_csv_bytes=2_000_000,
         timeout=5,
-        load_charts=lambda: parse_table(TABLE_HTML),
-        level_range=parse_level_range("5.9-12.7"),
-        target_clears=parse_clear_types("NO PLAY,FAILED"),
-        target_difficulties=frozenset({"HYPER", "ANOTHER", "LEGGENDARIA"}),
+        # 残りの譜面数は、難易度表の全譜面から未プレイ・未クリアを数える（本物は main.py の find_targets）
+        count_remaining=lambda clears: len(find_candidates(
+            parse_table(TABLE_HTML), clears, parse_level_range("5.9-12.7"), parse_clear_types("NO PLAY,FAILED"))),
+        level_label="5.9〜12.7",
         download=lambda url, max_bytes, timeout: CSV_TEXT.encode("utf-8"),  # ダウンロードの代わり
     )
 

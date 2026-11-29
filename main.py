@@ -26,7 +26,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from config import Settings, load_settings
+from modules.catalog import Catalog, build_catalog
 from modules.difficulty_table import Chart, load_charts
+from modules.infinitas_list import load_song_list
 from modules.importer import INFINITAS_ONLY_VERSION, load_aliases, records_from_csv
 from modules.infinitas_csv import CsvFormatError
 from modules.post_text import build_post
@@ -53,6 +55,21 @@ def table_charts(settings: Settings, *, force: bool = False) -> list[Chart]:
                        max_age_hours=settings.table_cache_hours,
                        past_max_age_hours=settings.past_table_cache_days * 24,
                        force=force, timeout=settings.http_timeout, progress=show_progress)
+
+
+def load_catalog(settings: Settings, *, force: bool = False) -> Catalog:
+    """難易度表と INFINITAS の全曲リスト（BEMANIWiki）を合わせて、INFINITAS にある譜面の一覧を作る。"""
+    songs = load_song_list(settings.infinitas_list_path, max_age_hours=settings.infinitas_list_days * 24,
+                           force=force, timeout=max(settings.http_timeout, 60))
+    return build_catalog(table_charts(settings, force=force), songs, load_aliases(settings.aliases_path))
+
+
+def find_targets(settings: Settings, catalog: Catalog, clears: dict, level_range=None):
+    """おすすめの候補（設定の難易度帯・クリアタイプ・譜面の種類に合う、INFINITAS にある譜面）。"""
+    targets = [c for c in catalog.charts if c.difficulty in settings.target_difficulties]
+    # CSV に無い曲でも、INFINITAS にある曲なら未プレイとして候補にする
+    return find_candidates(targets, clears, level_range or settings.level_range, settings.target_clears,
+                           infinitas_titles=set(catalog.unlock))
 
 
 def show_progress(message: str) -> None:
@@ -93,9 +110,9 @@ def cmd_check(settings: Settings) -> int:
 
 
 def cmd_update_table(settings: Settings, force: bool) -> int:
-    charts = table_charts(settings, force=force)
-    print(f"難易度表：{len(charts)}譜面")
-    logger.info("table loaded: %d charts", len(charts))
+    catalog = load_catalog(settings, force=force)
+    print(f"難易度表：{len(table_charts(settings))}譜面（うち INFINITAS にある譜面 {len(catalog.charts)}）")
+    logger.info("table loaded: %d charts in INFINITAS", len(catalog.charts))
     return 0
 
 
@@ -139,13 +156,11 @@ def cmd_unmatched(settings: Settings) -> int:
 
 def make_recommendation(settings: Settings, store: Store, range_text: str | None = None):
     """おすすめを選んで (投稿文, 選んだ譜面) を返す。CSV が未取り込みなら None。"""
-    charts = table_charts(settings)
     clears = store.load_clears()
     if not clears:
         return None
     level_range = parse_level_range(range_text) if range_text else settings.level_range
-    targets = [c for c in charts if c.difficulty in settings.target_difficulties]
-    candidates = find_candidates(targets, clears, level_range, settings.target_clears)
+    candidates = find_targets(settings, load_catalog(settings), clears, level_range)
     picks = pick(candidates, settings.recommend_count, avoid=store.recent_recommendations(settings.no_repeat_days))
     text = build_post(picks, level_range, total=len(candidates), hashtags=settings.post_hashtags)
     return text, picks
@@ -252,10 +267,8 @@ def cmd_reply(settings: Settings, dry_run: bool) -> int:
         aliases_path=settings.aliases_path,
         max_csv_bytes=settings.max_csv_bytes,
         timeout=settings.http_timeout,
-        load_charts=lambda: table_charts(settings),
-        level_range=settings.level_range,
-        target_clears=settings.target_clears,
-        target_difficulties=settings.target_difficulties,
+        count_remaining=lambda clears: len(find_targets(settings, load_catalog(settings), clears)),
+        level_label=settings.level_range.label(),
     )
     now = datetime.now(ZoneInfo(settings.timezone))
     try:
@@ -288,16 +301,26 @@ def cmd_export_site(settings: Settings, out: Path) -> int:
     このファイルから読み込みます。書き出したら FTP でロリポップにアップロードします。
     """
     charts = table_charts(settings)
+    catalog = load_catalog(settings)
+    # INFINITAS にある譜面を {(曲名, 譜面): 譜面} で引けるようにする（☆は INFINITAS の値）
+    in_infinitas = {(c.title_key, c.difficulty): c for c in catalog.charts}
+
+    def entry(c: Chart) -> dict:
+        # ファイルを小さくするため、キーは1文字にしている
+        #   t=曲名 d=譜面(H/A/L) o=公式☆ u=非公式難易度 v=バージョン i=譜面ID
+        #   n=1 なら INFINITAS にある譜面、k=入手方法（default / bit / pack / other）
+        inf = in_infinitas.get((c.title_key, c.difficulty))
+        item = {"t": c.title, "d": c.difficulty[0], "o": inf.official_level if inf else c.official_level,
+                "u": c.unofficial_level, "v": c.version, "i": c.chart_id}
+        if inf:
+            item["n"] = 1
+            item["k"] = catalog.unlock.get(c.title_key, "other")
+        return item
+
     data = {
         "source": "https://zasa.sakura.ne.jp/dp/",
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        # ファイルを小さくするため、キーは1文字にしている
-        #   t=曲名 d=譜面(H/A/L) o=公式☆ u=非公式難易度 v=バージョン i=譜面ID
-        "charts": [
-            {"t": c.title, "d": c.difficulty[0], "o": c.official_level, "u": c.unofficial_level,
-             "v": c.version, "i": c.chart_id}
-            for c in charts
-        ],
+        "charts": [entry(c) for c in charts],
         # 曲名の読み替え表（{比較用のCSV曲名: 難易度表の曲名}）。サイト側の突き合わせでも使う
         "aliases": load_aliases(settings.aliases_path),
         # このバージョンの曲は「難易度表に見つからない曲」の一覧に出さない（INFINITAS 限定曲のため）

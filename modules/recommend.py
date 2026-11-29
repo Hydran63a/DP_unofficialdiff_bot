@@ -70,17 +70,27 @@ class Candidate:
 
 
 def find_candidates(charts: list[Chart], clears: dict[tuple[str, str], str],
-                    level_range: LevelRange, target_clears: frozenset[str]) -> list[Candidate]:
-    """条件に合う譜面をすべて返す。"""
+                    level_range: LevelRange, target_clears: frozenset[str], *,
+                    infinitas_titles: set[str] | None = None) -> list[Candidate]:
+    """条件に合う譜面をすべて返す。
+
+    CSV（clears）に無い曲の扱い:
+        infinitas_titles を渡さないとき … 対象外
+        infinitas_titles を渡したとき   … その中にある曲（INFINITAS にある曲）なら、未プレイとして対象にする
+            （公式 CSV には、BIT で解禁していない曲などが載らないことがあるため）
+    """
     result = []
     for chart in charts:
         if chart.unofficial_level not in level_range:
             continue
         clear = clears.get((chart.title_key, chart.difficulty))
-        if clear is None:
-            continue  # CSV に無い曲 ＝ INFINITAS で選曲できない（または曲名が一致しない）
-        if clear in target_clears:
-            result.append(Candidate(chart, clear))
+        if clear is not None:
+            if clear in target_clears:
+                result.append(Candidate(chart, clear))
+            continue
+        # ここから下は CSV に無い曲
+        if infinitas_titles is not None and chart.title_key in infinitas_titles and "NO PLAY" in target_clears:
+            result.append(Candidate(chart, "NO PLAY"))
     return result
 
 

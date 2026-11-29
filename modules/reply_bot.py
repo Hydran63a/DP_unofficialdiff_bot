@@ -28,7 +28,6 @@ import httpx
 from modules.importer import lamp_changes, records_from_csv
 from modules.infinitas_csv import CsvFormatError
 from modules.misskey import AuthenticationError, MisskeyClient, MisskeyError, PermissionDeniedError, make_ssl_context
-from modules.recommend import find_candidates
 from modules.store import Store
 
 logger = logging.getLogger("dpbot")
@@ -125,10 +124,9 @@ class ImportContext:
     aliases_path: Any
     max_csv_bytes: int
     timeout: float
-    load_charts: Callable[[], list]  # 難易度表を読む関数（必要になったときだけ呼ぶ）
-    level_range: Any
-    target_clears: frozenset[str]
-    target_difficulties: frozenset[str]
+    # クリア状態を渡すと「おすすめの対象として残っている譜面の数」を返す関数（main.py で作る）
+    count_remaining: Callable[[dict], int]
+    level_label: str  # 返信に書く難易度帯（例 "8.5〜10.2"）
     download: Callable[..., bytes] = download_file  # テストで差し替えられるように
 
 
@@ -154,9 +152,8 @@ def import_from_note(note: dict[str, Any], store: Store, ctx: ImportContext, *, 
         songs = len({r.title_key for r in records})
         clears = {(r.title_key, r.difficulty): r.clear_type for r in records}
 
-    charts = [c for c in ctx.load_charts() if c.difficulty in ctx.target_difficulties]
-    remaining = len(find_candidates(charts, clears, ctx.level_range, ctx.target_clears))
-    return build_import_reply(songs, changes, remaining, ctx.level_range.label(), first=not before), "imported"
+    remaining = ctx.count_remaining(clears)
+    return build_import_reply(songs, changes, remaining, ctx.level_label, first=not before), "imported"
 
 
 def build_import_reply(songs: int, changes: list, remaining: int, level_label: str, *, first: bool) -> str:

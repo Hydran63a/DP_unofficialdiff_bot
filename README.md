@@ -41,11 +41,12 @@ python main.py reply --dry-run    # メンションの処理を試す（1分ご�
 
 ## 仕様メモ
 
-- **INFINITAS で選曲できる曲** ＝ 公式 CSV に載っている曲。INFINITAS 限定曲は難易度表に無いので、表示やおすすめには出ません（CSV のバージョンが「INFINITAS」でも、1116 のようにあとで AC に入って難易度表にある曲は対象になります）
-- **譜面の有無・☆** は難易度表から判断します（CSV には難易度の列が無く、譜面が無い所も `NO PLAY` になるため）
+- **クリア状態** は公式 CSV から読みます。INFINITAS 限定曲は難易度表に無いので、表示やおすすめには出ません（CSV のバージョンが「INFINITAS」でも、1116 のようにあとで AC に入って難易度表にある曲は対象になります）
+- **INFINITAS にある譜面と☆** は [BEMANIWiki の INFINITAS 全曲リスト](https://bemaniwiki.com/?beatmania+IIDX+INFINITAS/%E5%85%A8%E6%9B%B2%E3%83%AA%E3%82%B9%E3%83%88) で判断します（7日に1回取得）。LEGGENDARIA など INFINITAS に無い譜面は除き、☆は INFINITAS の値を使います
+- 公式 CSV に無い曲（BIT で解禁していない曲など）も、INFINITAS にある曲なら未プレイ（NO PLAY）として扱います
 - **未プレイ・未クリア** の初期設定は CLEAR 未満（NO PLAY / FAILED / ASSIST / EASY）。`TARGET_CLEARS` で変更できます
 - 全曲表（run.php）は現行 AC（ZINRAI）収録曲だけなので、AC から削除された曲は**過去作の難易度表**（rank.php）から補います。過去作の表は30日に1回、3秒ずつ間を空けて取得します（`PAST_TABLE_CACHE_DAYS`）
-- 過去作の表には公式の☆が載っていないため、削除曲の☆は「不明」（サイトでは ☆-）になります
+- 過去作・CS の表（CS 3rd〜CS EMPRESS）でも補います。足りない譜面だけを譜面単位で補います
 - 曲名の表記ゆれ（Amor De Verao / Amor De Verão など）は `data/title_aliases.json` で読み替えます。大文字・小文字は区別します（SHOOTING STAR と Shooting Star が別の曲のため）
 - 同じ譜面は `NO_REPEAT_DAYS` 日のあいだ、なるべく再びおすすめしません
 

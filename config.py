@@ -77,6 +77,8 @@ class Settings:
     enable_reply: bool  # メンションへの返信（CSV 取り込み）を実際に行うか
     owner_username: str  # CSV を送れる人（このサーバーのユーザー名。@ は付けない）
     max_csv_bytes: int  # 受け取る CSV の大きさの上限
+    infinitas_list_path: Path  # INFINITAS 全曲リスト（BEMANIWiki）の保存先
+    infinitas_list_days: float  # 全曲リストを取り直す間隔（日）
 
     @property
     def has_misskey(self) -> bool:
@@ -119,4 +121,6 @@ def load_settings(env_file: Path | None = None) -> Settings:
         enable_reply=_get_bool("ENABLE_REPLY", False),
         owner_username=_get("OWNER_USERNAME", "").lstrip("@"),
         max_csv_bytes=_get_int("MAX_CSV_KB", 2048) * 1024,
+        infinitas_list_path=_path("INFINITAS_LIST_PATH", "data/infinitas_songs.json"),
+        infinitas_list_days=float(_get("INFINITAS_LIST_DAYS", "7")),
     )

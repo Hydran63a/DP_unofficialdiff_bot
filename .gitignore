@@ -37,3 +37,4 @@ site/
 tools/
 # Claude Code の設定
 .claude/
+data/infinitas_songs.json
