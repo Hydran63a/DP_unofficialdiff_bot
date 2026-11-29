@@ -22,23 +22,16 @@ sudo useradd --system --no-create-home --shell /usr/sbin/nologin dpbot
 
 ## 2. プログラムを置く
 
-PC（PowerShell）で、DPbot フォルダの中から実行します。`.venv`・データベース・CSV・`.env` は送りません（`dpbot.tar.gz` は1つ上の misskey-bots フォルダにできます）。
-（`ユーザー名@VPSのアドレス` は自分のものに置き換え）
-
-```powershell
-tar --exclude=.venv --exclude=database --exclude=logs --exclude=*.csv --exclude=__pycache__ --exclude=.pytest_cache --exclude=docs --exclude=.env --exclude=.claude -czf ../dpbot.tar.gz -C .. DPbot
-scp ../dpbot.tar.gz ユーザー名@VPSのアドレス:/tmp/
-```
-
-VPS 側で展開します。
+GitHub の非公開リポジトリから取ってきます。
 
 ```bash
-sudo mkdir -p /opt/dpbot
-sudo tar -xzf /tmp/dpbot.tar.gz -C /opt/dpbot --strip-components=1
-sudo mkdir -p /opt/dpbot/logs /opt/dpbot/database
+sudo git clone https://github.com/Hydran63a/DP_unofficialdiff_bot.git /opt/dpbot
+sudo mkdir -p /opt/dpbot/database
 sudo chown -R dpbot:dpbot /opt/dpbot
-rm /tmp/dpbot.tar.gz
 ```
+
+非公開リポジトリなので、`git clone` のときに GitHub のユーザー名と**個人アクセストークン**（パスワードの代わり）を求められます。
+saizeriya-bot を clone したときと同じものが使えます。
 
 ## 3. 仮想環境とライブラリ
 
@@ -128,5 +121,12 @@ systemctl list-timers dpbot-post.timer                  # NEXT に次の 19:00 �
 
 ### プログラムを更新する
 
-手順 2 と同じ方法で新しいファイルを送り、上書きで展開します（`.env`・`database`・`logs` は消えません）。
+```bash
+cd /opt/dpbot
+sudo -u dpbot git pull
+sudo -u dpbot .venv/bin/pip install --no-cache-dir -r requirements.txt
+```
+
+`.env`・`database`・`logs` は Git の管理外なので、更新しても消えません。
+1回ずつ起動して終わる方式なので、更新後の再起動は不要です（次の実行から新しいプログラムが使われます）。
 `deploy/` の設定ファイルが変わったときだけ、手順 7・8 の `cp` と `daemon-reload` をやり直してください。
