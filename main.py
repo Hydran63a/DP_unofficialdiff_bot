@@ -369,7 +369,30 @@ def cmd_export_site(settings: Settings, out: Path, clear_rate_dir: Path | None =
     body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     out.write_text("window.DP_TABLE = " + body + ";\n", encoding="utf-8")
     print(f"書き出しました：{out}（{len(charts)}譜面・{out.stat().st_size // 1024}KB）")
+    if rates is None:
+        print("  ※ クリアレートは入れていません（--clear-rates か .env の CLEAR_RATE_DIR でフォルダを指定）")
+    _bump_table_version(out)
     return 0
+
+
+def _bump_table_version(table_path: Path) -> None:
+    """index.html の <script src="data/table.js?v=…"> の版番号を、書き出した日時に書き換える。
+
+    ブラウザ（特に Safari）は、同じ名前のファイルを覚えていて（キャッシュ）、
+    新しい table.js を上げても古いものを使い続けることがある。
+    ?v= の後ろが変わると「別のファイル」とみなされ、必ず新しいものを読み込む。
+    """
+    import re
+
+    index = table_path.parent.parent / "index.html"  # site/data/table.js → site/index.html
+    if not index.exists():
+        return
+    version = datetime.now().strftime("%Y%m%d%H%M")
+    html = index.read_text(encoding="utf-8")
+    new_html = re.sub(r'src="data/table\.js(\?v=\d+)?"', f'src="data/table.js?v={version}"', html)
+    if new_html != html:
+        index.write_text(new_html, encoding="utf-8")
+        print(f"  index.html の table.js の版番号を v={version} にしました（index.html も一緒にアップロードしてください）")
 
 
 # ---------------------------------------------------------------------------
