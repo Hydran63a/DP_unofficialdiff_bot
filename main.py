@@ -310,7 +310,7 @@ def cmd_check_readings(settings: Settings) -> int:
     return 0
 
 
-def cmd_export_site(settings: Settings, out: Path) -> int:
+def cmd_export_site(settings: Settings, out: Path, clear_rate_dir: Path | None = None) -> int:
     """連携サイト用の難易度表データ（JSON）を書き出す。
 
     サイト（site/）は PHP を使わない静的なページなので、難易度表のデータを
@@ -323,6 +323,11 @@ def cmd_export_site(settings: Settings, out: Path) -> int:
     # 曲名の並び替え用のキー（読み仮名入り）。サイトでは表示せず、並べるときだけ使う
     from modules.readings import load_readings, sort_key
     readings = load_readings(settings.readings_path)
+    # クリアレート（あれば）。{(比較用曲名, 譜面): クリア率%}
+    rates = None
+    if clear_rate_dir:
+        from modules.clear_rates import load_clear_rates
+        rates = load_clear_rates(clear_rate_dir, load_aliases(settings.aliases_path))
     # 全曲を読みの順に並べ、その順番（0, 1, 2, …）を y として持たせる。
     # 読み仮名そのものを入れるよりファイルが小さく、サイトでは数の小さい順に並べるだけでよい
     title_order = {title: number for number, title in
@@ -336,6 +341,10 @@ def cmd_export_site(settings: Settings, out: Path) -> int:
         inf = in_infinitas.get((c.title_key, c.difficulty))
         item = {"t": c.title, "d": c.difficulty[0], "o": inf.official_level if inf else c.official_level,
                 "u": c.unofficial_level, "v": c.version, "i": c.chart_id, "y": title_order[c.title]}
+        #   r=クリアレート（%）。データが無い譜面には付けない
+        rate = rates.rates.get((c.title_key, c.difficulty)) if rates else None
+        if rate is not None:
+            item["r"] = rate
         if inf:
             item["n"] = 1
             item["k"] = catalog.unlock.get(c.title_key, "other")
@@ -349,6 +358,8 @@ def cmd_export_site(settings: Settings, out: Path) -> int:
         "aliases": load_aliases(settings.aliases_path),
         # このバージョンの曲は「難易度表に見つからない曲」の一覧に出さない（INFINITAS 限定曲のため）
         "exclude_versions": [INFINITAS_ONLY_VERSION],
+        # クリアレートの調査日（サイトで「○月○日時点」と表示する）
+        "clear_rate_date": rates.survey_date if rates else None,
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     # JSON ではなく「JavaScript のファイル」として書き出す。
@@ -382,6 +393,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("check-readings", help="曲名の読み仮名を BEMANIWiki の並びと比べて確かめる")
     p = sub.add_parser("export-site", help="連携サイト用の難易度表データを書き出す")
     p.add_argument("--out", type=Path, default=Path(__file__).resolve().parent / "site" / "data" / "table.js")
+    p.add_argument("--clear-rates", type=Path, default=None,
+                   help="クリアレートの CSV（level01.csv〜）のフォルダ。省略時は .env の CLEAR_RATE_DIR")
     p = sub.add_parser("post", help="定期投稿（1日1回まで）")
     p.add_argument("--dry-run", action="store_true", help="投稿せず表示だけ")
     p = sub.add_parser("reply", help="メンションの CSV を取り込んで返信する")
@@ -408,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check-readings":
         return cmd_check_readings(settings)
     if args.command == "export-site":
-        return cmd_export_site(settings, args.out)
+        return cmd_export_site(settings, args.out, args.clear_rates or settings.clear_rate_dir)
     return cmd_recommend(settings, args.range, args.dry_run)
 
 

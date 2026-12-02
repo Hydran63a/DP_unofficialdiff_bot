@@ -66,3 +66,19 @@ def test_title_sort_key():
     # 長音「ー」は前の母音（おーまい → おおまい）、濁点・半濁点は無視（ぴあの → ひあの）して比べる
     assert ordered == ["Abyss", "1116", "おーまい！らぶりー！すうぃーてぃ！だーりん！", "お菓子の王国", "蛇神",
                        "ピアノ協奏曲", "開きたまえ！", "ΕΛΠΙΣ"]
+
+
+def test_load_clear_rates(tmp_path):
+    """クリアレートの CSV（☆ごと）を読み、曲名の読み替えもして {(曲名, 譜面): %} にする。"""
+    from modules.clear_rates import load_clear_rates
+    from modules.titles import normalize_title
+    (tmp_path / "level09.csv").write_text(
+        "﻿title,folder,difficulty,clear_rate,survey_date,note\n"
+        "RUGGED ASH,beatmania IIDX substream,DPA,81.5,,提供データ\n"
+        "Amor De Verao,beatmania IIDX 25 CANNON BALLERS,DPH,90.1,2026-12-02,\n"
+        "壊れた行,x,DPX,abc,,\n",
+        encoding="utf-8")
+    rates = load_clear_rates(tmp_path, {normalize_title("Amor De Verao"): "Amor De Verão"})
+    assert rates.rates == {(normalize_title("RUGGED ASH"), "ANOTHER"): 81.5,
+                           (normalize_title("Amor De Verão"), "HYPER"): 90.1}
+    assert rates.survey_date == "2026-12-02"
