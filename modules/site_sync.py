@@ -34,7 +34,8 @@ def sync_from_site(store: Store, site_url: str, secret: str, aliases_path, *, ti
     transport はテストで「にせのサイト」を差し込むためのもの。
     """
     api = site_url.rstrip("/") + "/api/bot.cgi"
-    headers = {"Authorization": f"Bearer {secret}", "User-Agent": USER_AGENT}
+    # 合言葉は X-Bot-Secret ヘッダーで送る（ロリポップの Apache は Authorization ヘッダーを CGI に渡さないため）
+    headers = {"X-Bot-Secret": secret, "User-Agent": USER_AGENT}
     try:
         with httpx.Client(timeout=timeout, verify=make_ssl_context(), headers=headers, transport=transport) as client:
             info = client.get(api)

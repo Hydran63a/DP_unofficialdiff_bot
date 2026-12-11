@@ -141,7 +141,7 @@ def test_sync_from_site(tmp_path):
 
     def fake_site(request):
         seen.append(request)
-        if request.headers.get("Authorization") != "Bearer " + "s" * 40:
+        if request.headers.get("X-Bot-Secret") != "s" * 40:
             return httpx.Response(401, json={"error": "認証できません"})
         if request.url.params.get("download") == "1":
             return httpx.Response(200, content=raw)
