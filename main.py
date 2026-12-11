@@ -12,6 +12,7 @@
     python main.py check-readings              # 曲名の読み仮名（並び替え用）を確かめる
     python main.py post [--dry-run]            # 定期投稿（1日1回まで。VPS のタイマーから 19:00 に呼ぶ）
     python main.py reply [--dry-run]           # メンションの CSV を取り込んで返信（タイマーから1分ごとに呼ぶ）
+    python main.py sync-site                   # 連携サイトにアップロードされた CSV を取り込む（5分ごと）
 """
 
 from __future__ import annotations
@@ -250,6 +251,28 @@ def cmd_post(settings: Settings, dry_run: bool) -> int:
     return 0
 
 
+def cmd_sync_site(settings: Settings) -> int:
+    """連携サイトにアップロードされた CSV を取り込む。VPS のタイマーから数分ごとに呼ばれる。"""
+    from modules.infinitas_csv import CsvFormatError
+    from modules.site_sync import SiteSyncError, sync_from_site
+
+    if not (settings.site_url and settings.site_bot_secret):
+        print("SITE_URL と SITE_BOT_SECRET を .env に設定してください")
+        return 1
+    try:
+        with Store(settings.db_path) as store:
+            message = sync_from_site(store, settings.site_url, settings.site_bot_secret, settings.aliases_path,
+                                     timeout=settings.http_timeout)
+    except (SiteSyncError, CsvFormatError) as exc:
+        logger.error("サイトからの取り込みに失敗しました: %s", exc)
+        print(exc)
+        return 1
+    if not message.startswith("新しい"):  # 変化が無いときはログに残さない（数分ごとなので）
+        logger.info(message)
+    print(message)
+    return 0
+
+
 def cmd_reply(settings: Settings, dry_run: bool) -> int:
     """メンションで送られた CSV を取り込んで返信する。VPS のタイマーから1分ごとに呼ばれる。"""
     from modules.misskey import AuthenticationError, MisskeyClient, MisskeyError, PermissionDeniedError
@@ -422,6 +445,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="投稿せず表示だけ")
     p = sub.add_parser("reply", help="メンションの CSV を取り込んで返信する")
     p.add_argument("--dry-run", action="store_true", help="取り込み・返信をせず、返信の文を表示だけ")
+    sub.add_parser("sync-site", help="連携サイトにアップロードされた CSV を取り込む")
     return parser
 
 
@@ -441,6 +465,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_post(settings, args.dry_run)
     if args.command == "reply":
         return cmd_reply(settings, args.dry_run)
+    if args.command == "sync-site":
+        return cmd_sync_site(settings)
     if args.command == "check-readings":
         return cmd_check_readings(settings)
     if args.command == "export-site":

@@ -1,0 +1,14 @@
+# DP おすすめ Bot：5分ごとに、連携サイトから CSV を取り込むサービスを起動するタイマー
+# 設置場所：/etc/systemd/system/dpbot-sync.timer
+
+[Unit]
+Description=IIDX DP recommend bot - check the website every 5 minutes
+
+[Timer]
+OnCalendar=*-*-* *:0/5:00
+AccuracySec=30s
+Persistent=false
+Unit=dpbot-sync.service
+
+[Install]
+WantedBy=timers.target

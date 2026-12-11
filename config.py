@@ -74,6 +74,8 @@ class Settings:
     aliases_path: Path
     readings_path: Path  # 曲名の読み仮名の上書き表（並び替え用）
     clear_rate_dir: Path | None  # クリアレートの CSV のフォルダ（サイト用データを作るときだけ使う）
+    site_url: str  # 連携サイトの URL（例 https://example.com/dp/）。サイトから CSV を取りに行くとき使う
+    site_bot_secret: str = field(repr=False)  # サイトの bot_secret と同じ合言葉（表示しない）
     log_dir: Path
     timezone: str  # 「今日」を決めるタイムゾーン（定期投稿の二重投稿防止に使う）
     enable_reply: bool  # メンションへの返信（CSV 取り込み）を実際に行うか
@@ -120,6 +122,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         aliases_path=_path("TITLE_ALIASES_PATH", "data/title_aliases.json"),
         readings_path=_path("TITLE_READINGS_PATH", "data/title_readings.json"),
         clear_rate_dir=_path("CLEAR_RATE_DIR", "") if _get("CLEAR_RATE_DIR", "") else None,
+        site_url=_get("SITE_URL", ""),
+        site_bot_secret=_get("SITE_BOT_SECRET", ""),
         log_dir=BASE_DIR / "logs",
         timezone=_get("TIMEZONE", "Asia/Tokyo"),
         enable_reply=_get_bool("ENABLE_REPLY", False),

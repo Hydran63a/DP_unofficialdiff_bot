@@ -1,0 +1,28 @@
+# DP おすすめ Bot：連携サイトにアップロードされた CSV を取り込んで終わるサービス
+# dpbot-sync.timer から5分ごとに起動される。
+# 設置場所：/etc/systemd/system/dpbot-sync.service
+
+[Unit]
+Description=IIDX DP recommend bot - import CSV uploaded to the website
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=dpbot
+Group=dpbot
+WorkingDirectory=/opt/dpbot
+ExecStart=/opt/dpbot/.venv/bin/python main.py sync-site
+TimeoutStartSec=5min
+
+# --- 安全のための制限（ほかのサービスと同じ） ---
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/opt/dpbot/logs /opt/dpbot/database /opt/dpbot/data

@@ -127,3 +127,32 @@ def test_old_mention_is_ignored(tmp_path):
         client = FakeClient([mention("n1", "owner", files=[CSV_FILE], minutes_ago=120)])
         run_replies(client, store, make_ctx(), "owner", NOW, dry_run=False)
         assert client.posted == []
+
+
+def test_sync_from_site(tmp_path):
+    """連携サイトの CSV を取り込む（にせのサイトを使う）。同じ CSV は2回取り込まない。"""
+    import hashlib
+    import httpx
+    from modules.site_sync import sync_from_site
+
+    raw = CSV_TEXT.encode("utf-8")
+    sha = hashlib.sha256(raw).hexdigest()
+    seen = []
+
+    def fake_site(request):
+        seen.append(request)
+        if request.headers.get("Authorization") != "Bearer " + "s" * 40:
+            return httpx.Response(401, json={"error": "認証できません"})
+        if request.url.params.get("download") == "1":
+            return httpx.Response(200, content=raw)
+        return httpx.Response(200, json={"available": True, "sha256": sha})
+
+    with Store(tmp_path / "t.sqlite3") as store:
+        message = sync_from_site(store, "https://example.com/dp/", "s" * 40, Path("no-such.json"),
+                                 transport=httpx.MockTransport(fake_site))
+        assert "取り込みました（1曲" in message
+        assert seen[0].url == "https://example.com/dp/api/bot.cgi"
+        assert store.load_clears()
+        again = sync_from_site(store, "https://example.com/dp/", "s" * 40, Path("no-such.json"),
+                               transport=httpx.MockTransport(fake_site))
+        assert again == "新しい CSV はありません"
