@@ -47,6 +47,21 @@ def sync_from_site(store: Store, site_url: str, secret: str, aliases_path, *, ti
             download = client.get(api, params={"download": "1"})
             download.raise_for_status()
             raw = download.content
+    except httpx.HTTPStatusError as exc:
+        # サイトがエラーの番号を返したとき：番号と、サイトからの説明（あれば）を出す
+        status = exc.response.status_code
+        try:
+            detail = exc.response.json().get("error", "")
+        except ValueError:
+            detail = ""
+        hints = {
+            401: "合言葉（SITE_BOT_SECRET と config.json の bot_secret）が違います",
+            403: "ファイルのパーミッションか .htaccess を確認してください",
+            404: "SITE_URL か、api/bot.cgi の置き場所が違います",
+            500: "サイトの CGI でエラーが起きています（パーミッション・改行・config.json を確認）",
+        }
+        hint = detail or hints.get(status, "")
+        raise SiteSyncError(f"サイトに問い合わせできませんでした（HTTP {status}" + (f"：{hint}" if hint else "") + "）") from exc
     except httpx.HTTPError as exc:
         raise SiteSyncError(f"サイトに問い合わせできませんでした（{type(exc).__name__}）") from exc
 
