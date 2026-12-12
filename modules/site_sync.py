@@ -10,6 +10,7 @@ VPS のタイマーから数分ごとに `python main.py sync-site` で呼ぶ。
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 
 import httpx
 
@@ -27,9 +28,20 @@ class SiteSyncError(Exception):
     """サイトに問い合わせできなかったとき。"""
 
 
+@dataclass
+class SyncResult:
+    """sync_from_site の結果。"""
+
+    message: str  # ログや画面に出す短い文
+    imported: bool = False  # 新しい CSV を取り込んだか
+    songs: int = 0  # 取り込んだ曲数
+    changes: list = field(default_factory=list)  # ランプが上がった譜面（LampChange の一覧）
+    first: bool = False  # 初めての取り込みか（前回と比べられない）
+
+
 def sync_from_site(store: Store, site_url: str, secret: str, aliases_path, *, timeout: float = 20.0,
-                   transport: httpx.BaseTransport | None = None) -> str:
-    """サイトに新しい CSV があれば取り込む。結果を短い文で返す（ログ用）。
+                   transport: httpx.BaseTransport | None = None) -> SyncResult:
+    """サイトに新しい CSV があれば取り込む。結果を SyncResult で返す。
 
     transport はテストで「にせのサイト」を差し込むためのもの。
     """
@@ -42,9 +54,9 @@ def sync_from_site(store: Store, site_url: str, secret: str, aliases_path, *, ti
             info.raise_for_status()
             meta = info.json()
             if not meta.get("available"):
-                return "サイトに CSV はありません"
+                return SyncResult("サイトに CSV はありません")
             if meta.get("sha256") == store.get_state(LAST_SHA_KEY):
-                return "新しい CSV はありません"
+                return SyncResult("新しい CSV はありません")
             download = client.get(api, params={"download": "1"})
             download.raise_for_status()
             raw = download.content
@@ -71,4 +83,5 @@ def sync_from_site(store: Store, site_url: str, secret: str, aliases_path, *, ti
     changes = lamp_changes(before, records) if before else []
     songs = store.import_records(records, raw, source="web")
     store.set_state(LAST_SHA_KEY, meta["sha256"])
-    return f"サイトの CSV を取り込みました（{songs}曲・ランプが上がった譜面 {len(changes)}）"
+    return SyncResult(f"サイトの CSV を取り込みました（{songs}曲・ランプが上がった譜面 {len(changes)}）",
+                      imported=True, songs=songs, changes=changes, first=not before)

@@ -156,8 +156,9 @@ def import_from_note(note: dict[str, Any], store: Store, ctx: ImportContext, *, 
     return build_import_reply(songs, changes, remaining, ctx.level_label, first=not before), "imported"
 
 
-def build_import_reply(songs: int, changes: list, remaining: int, level_label: str, *, first: bool) -> str:
-    lines = [f"CSVを取り込みました（{songs}曲）"]
+def build_import_reply(songs: int, changes: list, remaining: int, level_label: str, *, first: bool,
+                       title: str = "CSVを取り込みました") -> str:
+    lines = [f"{title}（{songs}曲）"]
     if not first:
         if changes:
             lines.append(f"ランプが上がった譜面：{len(changes)}")

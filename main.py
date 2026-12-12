@@ -168,13 +168,19 @@ def make_recommendation(settings: Settings, store: Store, range_text: str | None
     return text, picks
 
 
-def post_note(settings: Settings, text: str, *, sleep=time.sleep):
-    """Misskey に投稿する。一時的な失敗（サーバーの混雑など）なら1分待って1回だけやり直す。"""
+def post_note(settings: Settings, text: str, *, sleep=time.sleep, visibility: str | None = None,
+              local_only: bool | None = None):
+    """Misskey に投稿する。一時的な失敗（サーバーの混雑など）なら1分待って1回だけやり直す。
+
+    visibility・local_only を渡さなければ、.env の POST_VISIBILITY・POST_LOCAL_ONLY を使う。
+    """
     from modules.misskey import AuthenticationError, MisskeyClient, MisskeyError, PermissionDeniedError
 
+    visibility = visibility or settings.post_visibility
+    local_only = settings.post_local_only if local_only is None else local_only
     with MisskeyClient(settings.misskey_host, settings.misskey_token, timeout=settings.http_timeout) as client:
         try:
-            return client.create_note(text, visibility=settings.post_visibility, local_only=settings.post_local_only)
+            return client.create_note(text, visibility=visibility, local_only=local_only)
         except (AuthenticationError, PermissionDeniedError):
             raise  # トークンの問題。やり直しても同じ
         except MisskeyError as exc:
@@ -182,7 +188,7 @@ def post_note(settings: Settings, text: str, *, sleep=time.sleep):
                 raise  # 送った内容の問題。やり直しても同じ
             logger.warning("投稿に失敗したので60秒後にやり直します: %s", exc)
             sleep(60)
-            return client.create_note(text, visibility=settings.post_visibility, local_only=settings.post_local_only)
+            return client.create_note(text, visibility=visibility, local_only=local_only)
 
 
 def cmd_recommend(settings: Settings, range_text: str | None, dry_run: bool) -> int:
@@ -261,16 +267,43 @@ def cmd_sync_site(settings: Settings) -> int:
         return 1
     try:
         with Store(settings.db_path) as store:
-            message = sync_from_site(store, settings.site_url, settings.site_bot_secret, settings.aliases_path,
-                                     timeout=settings.http_timeout)
+            result = sync_from_site(store, settings.site_url, settings.site_bot_secret, settings.aliases_path,
+                                    timeout=settings.http_timeout)
+            clears = store.load_clears()
     except (SiteSyncError, CsvFormatError) as exc:
         logger.error("サイトからの取り込みに失敗しました: %s", exc)
         print(exc)
         return 1
-    if not message.startswith("新しい"):  # 変化が無いときはログに残さない（数分ごとなので）
-        logger.info(message)
-    print(message)
+    print(result.message)
+    if not result.imported:
+        return 0  # 新しい CSV が無いときは、ログにも投稿にも残さない（数分ごとに動くため）
+    logger.info(result.message)
+    announce_site_import(settings, result, clears)
     return 0
+
+
+def announce_site_import(settings: Settings, result, clears) -> None:
+    """サイトの CSV を取り込んだことを、ローカルタイムラインに投稿する（公開・連合なし）。
+
+    文の形はメンションで CSV を送ったときの返信と同じ（ランプが上がった譜面・残りの譜面数）。
+    投稿に失敗しても、取り込み自体は済んでいるので、エラーとして止めない。
+    """
+    from modules.misskey import MisskeyError
+    from modules.reply_bot import build_import_reply
+
+    remaining = len(find_targets(settings, load_catalog(settings), clears))
+    text = build_import_reply(result.songs, result.changes, remaining, settings.level_range.label(),
+                              first=result.first, title="サイトからCSVを取り込みました")
+    if not settings.enable_posting or not settings.has_misskey:
+        print(text)
+        print("（投稿していません：ENABLE_POSTING=false か、MISSKEY_HOST・MISSKEY_TOKEN が未設定）")
+        return
+    try:
+        # visibility="public" と local_only=True で「ローカルタイムラインだけ（連合なし）」
+        note = post_note(settings, text, visibility="public", local_only=True)
+        logger.info("取り込みのお知らせを投稿しました: %s", note.get("id"))
+    except MisskeyError as exc:
+        logger.error("取り込みのお知らせを投稿できませんでした: %s", exc)
 
 
 def cmd_reply(settings: Settings, dry_run: bool) -> int:

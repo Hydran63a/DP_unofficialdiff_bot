@@ -148,11 +148,12 @@ def test_sync_from_site(tmp_path):
         return httpx.Response(200, json={"available": True, "sha256": sha})
 
     with Store(tmp_path / "t.sqlite3") as store:
-        message = sync_from_site(store, "https://example.com/dp/", "s" * 40, Path("no-such.json"),
-                                 transport=httpx.MockTransport(fake_site))
-        assert "取り込みました（1曲" in message
+        result = sync_from_site(store, "https://example.com/dp/", "s" * 40, Path("no-such.json"),
+                                transport=httpx.MockTransport(fake_site))
+        assert result.imported and result.songs == 1 and result.first
+        assert "取り込みました（1曲" in result.message
         assert seen[0].url == "https://example.com/dp/api/bot.cgi"
         assert store.load_clears()
         again = sync_from_site(store, "https://example.com/dp/", "s" * 40, Path("no-such.json"),
                                transport=httpx.MockTransport(fake_site))
-        assert again == "新しい CSV はありません"
+        assert not again.imported and again.message == "新しい CSV はありません"
