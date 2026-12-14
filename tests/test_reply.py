@@ -157,3 +157,33 @@ def test_sync_from_site(tmp_path):
         again = sync_from_site(store, "https://example.com/dp/", "s" * 40, Path("no-such.json"),
                                transport=httpx.MockTransport(fake_site))
         assert not again.imported and again.message == "新しい CSV はありません"
+
+
+def test_recommend_request_parsing():
+    """「おすすめ」の依頼と、難易度帯の読み取り。"""
+    from modules.reply_bot import recommend_request
+    assert recommend_request("@dpbot おすすめ") == ""
+    assert recommend_request("@dpbot おすすめ 10.2") == "10.2"
+    assert recommend_request("@dpbot オススメ 9.6〜10.2 お願い") == "9.6〜10.2"
+    assert recommend_request("@dpbot おすすめ １０") == "10"  # 全角の数字も読める
+    assert recommend_request("@dp2bot おすすめ") == ""  # 名前の中の数字は難易度ではない
+    assert recommend_request("@dpbot こんにちは") is None
+
+
+def test_mention_recommend_replies(tmp_path):
+    """「おすすめ 10.2」とメンションすると、難易度帯を渡しておすすめを返信する。"""
+    asked = []
+
+    def fake_recommend(store, range_text):
+        asked.append(range_text)
+        return f"おすすめ（{range_text or 'いつもの範囲'}）"
+
+    ctx = ImportContext(**{**make_ctx().__dict__, "recommend": fake_recommend})
+    with Store(tmp_path / "t.sqlite3") as store:
+        store.set_state("reply_initialized_at_ms", "0")
+        note = mention("n1", "owner")
+        note["text"] = "@dpbot おすすめ 10.2"
+        client = FakeClient([note])
+        run_replies(client, store, ctx, "owner", NOW, dry_run=False)
+        assert asked == ["10.2"]
+        assert client.posted[0][0] == "おすすめ（10.2）"

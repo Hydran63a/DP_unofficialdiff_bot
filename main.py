@@ -156,16 +156,31 @@ def cmd_unmatched(settings: Settings) -> int:
     return 0
 
 
-def make_recommendation(settings: Settings, store: Store, range_text: str | None = None):
-    """おすすめを選んで (投稿文, 選んだ譜面) を返す。CSV が未取り込みなら None。"""
+def make_recommendation(settings: Settings, store: Store, range_text: str | None = None, *,
+                        heading: str = "🎧 今日のDPおすすめ"):
+    """おすすめを選んで (投稿文, 選んだ譜面) を返す。CSV が未取り込みなら None。
+
+    range_text は難易度帯（"10.2" や "9.6-10.2"）。None なら .env の LEVEL_RANGE。
+    """
     clears = store.load_clears()
     if not clears:
         return None
     level_range = parse_level_range(range_text) if range_text else settings.level_range
     candidates = find_targets(settings, load_catalog(settings), clears, level_range)
     picks = pick(candidates, settings.recommend_count, avoid=store.recent_recommendations(settings.no_repeat_days))
-    text = build_post(picks, level_range, total=len(candidates), hashtags=settings.post_hashtags)
+    text = build_post(picks, level_range, total=len(candidates), hashtags=settings.post_hashtags, heading=heading)
     return text, picks
+
+
+def recommend_reply(settings: Settings, store: Store, range_text: str) -> str:
+    """メンションの「おすすめ」への返信の文。range_text が空ならいつもの難易度帯。"""
+    try:
+        made = make_recommendation(settings, store, range_text or None, heading="🎧 DPおすすめ")
+    except ValueError:
+        return "難易度は「おすすめ 10.2」「おすすめ 9.6-10.2」「おすすめ 10」のように書いてください"
+    if made is None:
+        return "先に CSV を取り込んでください（CSV を添付してメンションするか、サイトからアップロード）"
+    return made[0]  # 返信のおすすめは、定期投稿の「最近おすすめした譜面」には記録しない
 
 
 def post_note(settings: Settings, text: str, *, sleep=time.sleep, visibility: str | None = None,
@@ -326,6 +341,7 @@ def cmd_reply(settings: Settings, dry_run: bool) -> int:
         timeout=settings.http_timeout,
         count_remaining=lambda clears: len(find_targets(settings, load_catalog(settings), clears)),
         level_label=settings.level_range.label(),
+        recommend=lambda store, range_text: recommend_reply(settings, store, range_text),
     )
     now = datetime.now(ZoneInfo(settings.timezone))
     try:

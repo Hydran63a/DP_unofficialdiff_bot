@@ -6,6 +6,8 @@ VPS の systemd タイマーから1分ごとに呼ぶ想定です（saizeriya-bo
 使い方（Misskey 側）:
     Bot に、e-amusement からダウンロードした DP の CSV を添付してメンションする
     （公開範囲は「ダイレクト」がおすすめ。返信も同じ範囲で返す）
+    「おすすめ」とメンションすると、その場でおすすめを返す
+      例「@bot おすすめ」（いつもの難易度帯）「@bot おすすめ 10.2」「@bot おすすめ 9.6-10.2」「@bot おすすめ 10」
 
 安全のための決まり:
     - CSV を取り込むのは持ち主（.env の OWNER_USERNAME）だけ。ほかの人のメンションには反応しない
@@ -19,6 +21,8 @@ VPS の systemd タイマーから1分ごとに呼ぶ想定です（saizeriya-bo
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
@@ -43,8 +47,27 @@ SHORT_LAMP = {
     "CLEAR": "CLEAR", "HARD CLEAR": "HARD", "EX HARD CLEAR": "EX HARD", "FULLCOMBO CLEAR": "FC",
 }
 
-HELP_TEXT = ("e-amusement からダウンロードした DP の CSV を添付してメンションしてください。"
-             "未プレイ・未クリアの状況を更新します。")
+HELP_TEXT = ("使い方：\n"
+             "・DP の CSV を添付してメンション → 未プレイ・未クリアの状況を更新\n"
+             "・「おすすめ」とメンション → その場でおすすめ（例「おすすめ 10.2」「おすすめ 9.6-10.2」）")
+
+# 「おすすめ」の書き方のゆれ
+RECOMMEND_WORD = re.compile(r"おすすめ|オススメ|お勧め|お薦め")
+# 難易度帯：10.2 / 9.6-10.2 / 9.6〜10.2 / 10（全角の数字は、先に半角にしてから探す）
+RANGE_PATTERN = re.compile(r"\d{1,2}(?:\.\d)?(?:\s*[-~〜～]\s*\d{1,2}(?:\.\d)?)?")
+
+
+def recommend_request(text: str | None) -> str | None:
+    """メンションの文が「おすすめ」の依頼なら、難易度帯の文字（指定が無ければ ""）を返す。依頼でなければ None。
+
+    "@dpbot おすすめ 9.6-10.2" → "9.6-10.2"、"@dpbot おすすめ" → ""、"こんにちは" → None
+    """
+    body = unicodedata.normalize("NFKC", text or "")  # 全角の数字「１０．２」も半角に
+    body = re.sub(r"@\S+", " ", body)  # 「@名前」を消す（名前の中の数字を、難易度と間違えないように）
+    if not RECOMMEND_WORD.search(body):
+        return None
+    match = RANGE_PATTERN.search(body)
+    return match.group(0) if match else ""
 
 
 class CsvDownloadError(Exception):
@@ -128,6 +151,18 @@ class ImportContext:
     count_remaining: Callable[[dict], int]
     level_label: str  # 返信に書く難易度帯（例 "8.5〜10.2"）
     download: Callable[..., bytes] = download_file  # テストで差し替えられるように
+    # (Store, 難易度帯の文字) を渡すと、おすすめの返信の文を返す関数（main.py で作る）
+    recommend: Callable[[Store, str], str] | None = None
+
+
+def respond_to_note(note: dict[str, Any], store: Store, ctx: ImportContext, *, save: bool) -> tuple[str, str]:
+    """メンション1件への返信の文と結果を決める。CSV 付きなら取り込み、「おすすめ」ならおすすめ、それ以外は使い方。"""
+    if find_csv_file(note) is not None:
+        return import_from_note(note, store, ctx, save=save)
+    range_text = recommend_request(note.get("text"))
+    if range_text is not None and ctx.recommend is not None:
+        return ctx.recommend(store, range_text), "recommended"
+    return HELP_TEXT, "help"
 
 
 def import_from_note(note: dict[str, Any], store: Store, ctx: ImportContext, *, save: bool) -> tuple[str, str]:
@@ -206,7 +241,7 @@ def run_replies(client: MisskeyClient, store: Store, ctx: ImportContext, owner_u
             store.set_state(LAST_MENTION_KEY, note["id"])
             continue
 
-        text, outcome = import_from_note(note, store, ctx, save=not dry_run)
+        text, outcome = respond_to_note(note, store, ctx, save=not dry_run)
         visibility, visible_user_ids = reply_visibility(note)
         if dry_run:
             result.previews.append(f"■ @{note['user']['username']} → 返信（{visibility}）\n{text}")

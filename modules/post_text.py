@@ -17,9 +17,9 @@ CLEAR_LABEL = {
 
 
 def build_post(picks: list[Candidate], level_range: LevelRange, *, total: int,
-               hashtags: tuple[str, ...] = ()) -> str:
-    """おすすめの投稿文を作る。total は条件に合う候補の総数。"""
-    lines = [f"🎧 今日のDPおすすめ（非公式 {level_range.label()}）", ""]
+               hashtags: tuple[str, ...] = (), heading: str = "🎧 今日のDPおすすめ") -> str:
+    """おすすめの投稿文を作る。total は条件に合う候補の総数。heading は1行目の見出し。"""
+    lines = [f"{heading}（非公式 {level_range.label()}）", ""]
     if not picks:
         lines.append("この難易度帯の未クリア曲はありませんでした🎉")
     for c in picks:
